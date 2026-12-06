@@ -1,8 +1,8 @@
 {
-  "name": "botxtar",
+  "name": "coinland",
   "version": "1.0.0",
   "private": true,
-  "description": "Gestion contable de envios (remesas) con notificacion a Telegram por pais",
+  "description": "Control de gastos e inversiones: cuanto tengo invertido, cuanto produce y en que",
   "type": "commonjs",
   "main": "src/server.js",
   "engines": {

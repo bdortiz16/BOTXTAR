@@ -71,7 +71,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 
 if (require.main === module) {
   app.listen(config.port, () => {
-    console.log(`BOTXTAR escuchando en http://localhost:${config.port}`);
+    console.log(`Coinland escuchando en http://localhost:${config.port}`);
     console.log(`[datos] ${config.usesPostgres ? 'Postgres' : `SQLite en ${config.dbFile}`}`);
     for (const w of config.warnings()) console.warn(`[aviso] ${w.text}`);
   });

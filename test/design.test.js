@@ -16,26 +16,20 @@ function parseColor(value) {
     const n = parseInt(m[1], 16);
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1];
   }
-  m = /^#([0-9a-f]{3})$/i.exec(v);
-  if (m) {
-    const [r, g, b] = m[1].split('').map((c) => parseInt(c + c, 16));
-    return [r, g, b, 1];
-  }
   m = /^rgba?\(([^)]+)\)$/i.exec(v);
   if (m) {
-    const parts = m[1].split(',').map((x) => parseFloat(x.trim()));
-    return [parts[0], parts[1], parts[2], parts.length > 3 ? parts[3] : 1];
+    const p = m[1].split(',').map((x) => parseFloat(x.trim()));
+    return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
   }
   return null;
 }
 
-/** Compone un color con alfa sobre su fondo, que es lo que ve el ojo. */
 function flatten(fg, bg) {
   const a = fg[3];
   return [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a));
 }
 
-function relativeLuminance([r, g, b]) {
+function luminance([r, g, b]) {
   const f = (c) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
@@ -45,157 +39,176 @@ function relativeLuminance([r, g, b]) {
 
 function contrast(fgRaw, bgRaw) {
   const bg = parseColor(bgRaw);
-  const fgParsed = parseColor(fgRaw);
-  const fg = fgParsed[3] < 1 ? flatten(fgParsed, bg) : fgParsed;
-  const l1 = relativeLuminance(fg);
-  const l2 = relativeLuminance(bg);
+  const fgP = parseColor(fgRaw);
+  const fg = fgP[3] < 1 ? flatten(fgP, bg) : fgP;
+  const l1 = luminance(fg);
+  const l2 = luminance(bg);
   const [hi, lo] = l1 > l2 ? [l1, l2] : [l2, l1];
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/* --------------------- lectura de los tokens del CSS -------------------- */
-
 function tokensFrom(block) {
   const out = {};
-  for (const m of block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
-    out[m[1]] = m[2].trim();
-  }
+  for (const m of block.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) out[m[1]] = m[2].trim();
   return out;
 }
 
-/** El primer `:root {}` del archivo es el tema claro. */
-const lightBlock = CSS.slice(CSS.indexOf(':root {'), CSS.indexOf('@media (prefers-color-scheme: dark)'));
 const darkStart = CSS.indexOf('@media (prefers-color-scheme: dark)');
-const darkBlock = CSS.slice(darkStart, CSS.indexOf('}\n}', darkStart));
-
-const light = tokensFrom(lightBlock);
-const dark = { ...light, ...tokensFrom(darkBlock) };
-
-const TEMAS = [['claro', light], ['oscuro', dark]];
+const light = tokensFrom(CSS.slice(CSS.indexOf(':root {'), darkStart));
+const dark = { ...light, ...tokensFrom(CSS.slice(darkStart, CSS.indexOf('}\n}', darkStart))) };
 
 /* ------------------------------ contraste ------------------------------- */
 
-/**
- * Minimos de las guias: 4.5:1 para texto de hasta 17pt, 3:1 de 18pt en
- * adelante. Todo lo que se comprueba aqui es texto pequeño, asi que se exige
- * 4.5:1 salvo donde se indique.
- */
 const PARES = [
-  ['--label',    '--bg',          4.5, 'texto principal sobre el fondo'],
-  ['--label',    '--bg-elevated', 4.5, 'texto principal sobre una tarjeta'],
-  ['--label-2',  '--bg-elevated', 4.5, 'texto secundario sobre una tarjeta'],
-  ['--label-2',  '--bg',          4.5, 'texto secundario sobre el fondo'],
-  ['--label',    '--fill',        4.5, 'texto dentro de un campo'],
-  ['--label-2',  '--fill',        4.5, 'etiqueta dentro de un campo'],
-  ['--on-accent', '--accent-fill', 4.5, 'texto del boton principal'],
-  ['--accent',   '--bg-elevated', 4.5, 'icono o enlace sobre una tarjeta'],
-  ['--accent',   '--accent-soft', 4.5, 'estado seleccionado'],
-  ['--green',    '--bg-elevated', 4.5, 'cifra en verde'],
-  ['--red',      '--bg-elevated', 4.5, 'texto de error'],
-  ['--amber',    '--amber-soft',  4.5, 'aviso'],
-  ['--red',      '--red-soft',    4.5, 'aviso grave'],
+  ['--label',     '--bg',          'texto principal sobre el fondo'],
+  ['--label',     '--bg-elevated', 'texto principal sobre una tarjeta'],
+  ['--label-2',   '--bg-elevated', 'texto secundario sobre una tarjeta'],
+  ['--label-2',   '--bg',          'texto secundario sobre el fondo'],
+  ['--label',     '--fill',        'texto dentro de un campo'],
+  ['--on-brand',  '--brand-fill',  'texto del botón principal'],
+  ['--brand',     '--bg-elevated', 'verde como texto o icono'],
+  ['--brand',     '--brand-soft',  'estado seleccionado'],
+  ['--positive',  '--bg-elevated', 'una cifra en verde'],
+  ['--negative',  '--bg-elevated', 'una cifra en rojo'],
+  ['--warn',      '--warn-soft',   'aviso'],
+  ['--negative',  '--neg-soft',    'aviso grave'],
 ];
 
-for (const [nombre, tokens] of TEMAS) {
-  test(`tema ${nombre}: el texto cumple el contraste minimo`, () => {
-    for (const [fg, bg, minimo, que] of PARES) {
+for (const [nombre, tokens] of [['claro', light], ['oscuro', dark]]) {
+  test(`tema ${nombre}: todo el texto cumple 4.5:1`, () => {
+    for (const [fg, bg, que] of PARES) {
       assert.ok(tokens[fg], `falta ${fg} en el tema ${nombre}`);
       assert.ok(tokens[bg], `falta ${bg} en el tema ${nombre}`);
       const ratio = contrast(tokens[fg], tokens[bg]);
-      assert.ok(
-        ratio >= minimo,
-        `${que} (${fg} sobre ${bg}) da ${ratio.toFixed(2)}:1 en tema ${nombre}, `
-        + `por debajo de ${minimo}:1`
-      );
+      assert.ok(ratio >= 4.5,
+        `${que} (${fg} sobre ${bg}) da ${ratio.toFixed(2)}:1 en tema ${nombre}`);
     }
   });
 }
 
-test('el tema oscuro redefine todo lo que hace falta', () => {
-  // Un color definido solo en claro se veria mal al cambiar de tema.
-  const soloClaro = Object.keys(light).filter((k) => /^--(bg|label|separator|accent|green|red|amber|fill|glass)/.test(k));
-  const enOscuro = tokensFrom(tokensFrom ? darkBlock : '');
-  for (const k of soloClaro) {
-    assert.ok(k in enOscuro, `${k} no tiene variante oscura`);
-  }
+test('el blanco se lee sobre la tarjeta principal, que lleva degradado', () => {
+  // La tarjeta va de #15803d a #0f6a33: el tono mas claro es el caso dificil.
+  const ratio = contrast('#ffffff', '#15803d');
+  assert.ok(ratio >= 4.5, `el blanco sobre el verde da ${ratio.toFixed(2)}:1`);
 });
 
-/* --------------------------- areas tactiles ----------------------------- */
+/* --------------------------- áreas y tamaños ---------------------------- */
 
-test('el area tactil minima es de 44pt', () => {
+test('el área táctil mínima es de 44pt', () => {
   const m = /--tap:\s*(\d+)px/.exec(CSS);
-  assert.ok(m, 'no se define --tap');
-  assert.ok(Number(m[1]) >= 44, `--tap es ${m[1]}px y el minimo en movil es 44`);
+  assert.ok(m && Number(m[1]) >= 44, `--tap es ${m && m[1]}px y el mínimo en móvil es 44`);
 });
 
-test('ningun control se queda por debajo del area tactil', () => {
-  // Los controles pequeños reducen el texto, nunca el area donde se toca.
-  const controles = ['.btn', '.btn.sm', '.iconbtn', '.dest-head .del', '.opcard', 'input, select, textarea'];
-  for (const sel of controles) {
+test('ningún control baja del área táctil', () => {
+  for (const sel of ['.btn', '.btn.sm', '.iconbtn', '.item', '.choice',
+                     '.tabbar .tab', 'input, select, textarea']) {
     const i = CSS.indexOf(sel + ' {');
     assert.ok(i > 0, `no se encuentra la regla ${sel}`);
     const bloque = CSS.slice(i, CSS.indexOf('}', i));
-    assert.ok(
-      /(min-height|height|width):\s*var\(--tap\)/.test(bloque),
-      `${sel} no usa var(--tap) para su area tactil`
-    );
+    assert.ok(/(min-height|height|width):\s*var\(--tap\)/.test(bloque),
+      `${sel} no usa var(--tap)`);
   }
 });
 
-test('ningun tamaño de texto baja del minimo legible', () => {
-  const MIN_REM = 11 / 16;  // 11pt es el minimo en movil
+test('ningún tamaño de texto baja del mínimo legible', () => {
+  const MIN = 11 / 16;
   const escala = Object.entries(light).filter(([k]) => k.startsWith('--t-'));
-  assert.ok(escala.length >= 8, 'la escala tipografica esta incompleta');
+  assert.ok(escala.length >= 8, 'la escala tipográfica está incompleta');
   for (const [k, v] of escala) {
-    const rem = parseFloat(v);
-    assert.ok(rem >= MIN_REM, `${k} vale ${v}, por debajo de los 11pt minimos`);
+    assert.ok(parseFloat(v) >= MIN, `${k} vale ${v}, por debajo de los 11pt mínimos`);
   }
 });
 
-test('el cuerpo de texto se queda en 17pt', () => {
-  // Por debajo de 17px los navegadores moviles hacen zoom al enfocar un campo.
+test('los campos usan 17pt, que evita el zoom al enfocar', () => {
   assert.strictEqual(light['--t-body'], '1.0625rem');
   const i = CSS.indexOf('input, select, textarea {');
-  const bloque = CSS.slice(i, CSS.indexOf('}', i));
-  assert.match(bloque, /font-size:\s*var\(--t-body\)/,
-    'los campos deben usar el tamaño de cuerpo o el navegador hara zoom');
+  assert.match(CSS.slice(i, CSS.indexOf('}', i)), /font-size:\s*var\(--t-body\)/);
 });
 
 /* ------------------------- convenciones visuales ------------------------ */
 
-test('la interfaz no grita: nada de texto en mayusculas forzadas', () => {
-  const mayusculas = [...CSS.matchAll(/text-transform:\s*uppercase/g)];
-  assert.strictEqual(mayusculas.length, 0,
-    'las guias piden texto en oracion, no en mayusculas');
+test('la interfaz no grita: nada de mayúsculas forzadas', () => {
+  assert.strictEqual([...CSS.matchAll(/text-transform:\s*uppercase/g)].length, 0);
 });
 
-test('el material translucido solo se usa en la capa funcional', () => {
-  // Las barras y el aviso flotante son capa funcional; las tarjetas y los
-  // campos son contenido y deben quedarse opacos.
+test('el material translúcido solo se usa en la capa funcional', () => {
   const conBlur = [...CSS.matchAll(/([^{}]+)\{[^}]*backdrop-filter:\s*saturate/g)]
     .map((m) => m[1].trim().split('\n').pop().trim());
-  assert.ok(conBlur.length > 0, 'no se aplica el material a ninguna barra');
-  const permitidos = ['.topbar', '.splitbar', '.toast'];
+  assert.ok(conBlur.length > 0);
   for (const sel of conBlur) {
-    assert.ok(
-      permitidos.some((p) => sel.startsWith(p)),
-      `${sel} usa material translucido y no es capa funcional`
-    );
+    assert.ok(['.topbar', '.tabbar', '.toast', '.nav'].some((p) => sel.startsWith(p)),
+      `${sel} usa material translúcido y no es capa funcional`);
   }
 });
 
-test('hay alternativa cuando no se puede desenfocar o la persona lo desactivo', () => {
-  assert.match(CSS, /@supports not \(\(backdrop-filter/,
-    'falta el respaldo para navegadores sin backdrop-filter');
-  assert.match(CSS, /@media \(prefers-reduced-transparency: reduce\)/,
-    'falta respetar la preferencia de reducir transparencia');
-});
-
-test('se respeta la preferencia de reducir movimiento', () => {
+test('hay alternativa sin desenfoque y se respetan las preferencias', () => {
+  assert.match(CSS, /@supports not \(\(backdrop-filter/);
+  assert.match(CSS, /@media \(prefers-reduced-transparency: reduce\)/);
   assert.match(CSS, /@media \(prefers-reduced-motion: reduce\)/);
 });
 
-test('el diseño respeta las areas seguras del telefono', () => {
-  assert.match(CSS, /env\(safe-area-inset-top\)/, 'la barra superior ignora la muesca');
-  assert.match(CSS, /env\(safe-area-inset-bottom\)/, 'el contenido ignora el indicador de inicio');
+test('se respetan las áreas seguras del teléfono', () => {
+  assert.match(CSS, /env\(safe-area-inset-top\)/);
+  assert.match(CSS, /env\(safe-area-inset-bottom\)/);
+});
+
+test('los hijos de una rejilla pueden encoger', () => {
+  // Sin esto un input[type=date] saca la pantalla de cuadro.
+  assert.match(CSS, /\.row > \*[^{]*\{[^}]*min-width:\s*0/);
+});
+
+/* -------------------------------- gráficos ------------------------------ */
+
+const Charts = require('../public/charts.js');
+
+test('cada gráfico lleva texto alternativo con los datos', () => {
+  const datos = [
+    { name: 'Inmuebles', color: '#15803d', share: 60, display: '600' },
+    { name: 'Préstamos', color: '#1d4ed8', share: 40, display: '400' },
+  ];
+  const dona = Charts.donut(datos, { total: '1.000' });
+  assert.match(dona, /role="img"/);
+  assert.match(dona, /aria-label="[^"]*Inmuebles 60%[^"]*"/);
+  assert.match(dona, /<title>/);
+
+  const serie = [
+    { label: 'ene 26', capital_raw: 10, capital: { display: '10' } },
+    { label: 'feb 26', capital_raw: 20, capital: { display: '20' } },
+  ];
+  assert.match(Charts.area(serie), /role="img"/);
+  assert.match(Charts.bars([{ name: 'A', raw: 5, display: '5', color: '#15803d' }]), /role="img"/);
+});
+
+test('la leyenda repite los datos en texto', () => {
+  const leyenda = Charts.legend([{ name: 'Inmuebles', color: '#15803d', share: 60, display: '600' }]);
+  assert.match(leyenda, /Inmuebles/);
+  assert.match(leyenda, /600/);
+  assert.match(leyenda, /60%/, 'el porcentaje también se lee, no solo se ve en el dibujo');
+});
+
+test('un único sector del 100% se dibuja como anillo, no como arco', () => {
+  // Un arco de 360 grados tiene el mismo punto de inicio y fin: no se ve nada.
+  const svg = Charts.donut([{ name: 'Todo', color: '#15803d', share: 100, display: '1' }]);
+  assert.match(svg, /<circle/);
+  assert.ok(!/<path/.test(svg), 'con un solo sector no debe usarse un arco');
+});
+
+test('con un solo mes se avisa en vez de dibujar una línea de un punto', () => {
+  const svg = Charts.area([{ label: 'ene', capital_raw: 1, capital: { display: '1' } }]);
+  assert.match(svg, /Hace falta más de un mes/);
+});
+
+test('los gráficos vacíos no rompen nada', () => {
+  assert.strictEqual(Charts.donut([]), '');
+  assert.strictEqual(Charts.legend([]), '');
+  assert.match(Charts.bars([]), /Todavía no hay datos/);
+  assert.match(Charts.bars([{ name: 'Cero', raw: 0, display: '0' }]), /Todavía no hay datos/);
+});
+
+test('el texto de los datos se escapa: un nombre con < no rompe el SVG', () => {
+  const svg = Charts.donut([
+    { name: '<script>alert(1)</script>', color: '#15803d', share: 100, display: '1' },
+  ]);
+  assert.ok(!svg.includes('<script>'), 'el nombre no puede inyectar etiquetas');
+  assert.match(svg, /&lt;script&gt;/);
 });

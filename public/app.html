@@ -4,22 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<title>BOTXTAR · Envios</title>
+<meta name="theme-color" content="#f3f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c110e" media="(prefers-color-scheme: dark)">
+<title>Coinland</title>
 <link rel="stylesheet" href="/styles.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💸</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%2315803d'/><circle cx='50' cy='50' r='24' fill='none' stroke='white' stroke-width='9'/></svg>">
 </head>
 <body>
   <div class="app">
     <header class="topbar">
-      <button class="iconbtn hidden" id="btn-back" aria-label="Atras">‹</button>
-      <h1 id="title">BOTXTAR<span class="sub" id="subtitle">Cargando…</span></h1>
-      <button class="iconbtn" id="btn-report" aria-label="Informe" title="Informe">📊</button>
+      <button class="iconbtn hidden" id="btn-back" aria-label="Atrás">‹</button>
+      <h1 id="title">Coinland<span class="sub" id="subtitle"></span></h1>
+      <button class="iconbtn" id="btn-add" aria-label="Registrar movimiento" title="Registrar movimiento">＋</button>
       <button class="iconbtn" id="btn-settings" aria-label="Ajustes" title="Ajustes">⚙️</button>
     </header>
     <main id="view"></main>
   </div>
+
+  <nav class="tabbar" id="tabbar" aria-label="Secciones">
+    <button class="tab" data-screen="home" aria-current="page">
+      <span class="ico" aria-hidden="true">◎</span><span>Inicio</span>
+    </button>
+    <button class="tab" data-screen="investments">
+      <span class="ico" aria-hidden="true">▣</span><span>Inversiones</span>
+    </button>
+    <button class="tab" data-screen="movements">
+      <span class="ico" aria-hidden="true">⇅</span><span>Movimientos</span>
+    </button>
+    <button class="tab" data-screen="reports">
+      <span class="ico" aria-hidden="true">▤</span><span>Informe</span>
+    </button>
+  </nav>
+
+  <dialog class="sheet" id="sheet">
+    <div class="sheet-head">
+      <h3 id="sheet-title">—</h3>
+      <button class="iconbtn" id="sheet-close" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="sheet-body" id="sheet-body"></div>
+  </dialog>
+
+  <script src="/charts.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

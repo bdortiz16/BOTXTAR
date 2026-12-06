@@ -56,16 +56,6 @@ const config = {
   // POSTGRES_URL lo pone la integracion de Vercel; DATABASE_URL, Neon y otros.
   databaseUrl: (process.env.POSTGRES_URL || process.env.DATABASE_URL || '').trim(),
 
-  // Un unico bot de Telegram; cada pais apunta a su propio grupo (chat_id).
-  telegram: {
-    token: process.env.TELEGRAM_BOT_TOKEN || '',
-    apiBase: process.env.TELEGRAM_API_BASE || 'https://api.telegram.org',
-    timeoutMs: Number(process.env.TELEGRAM_TIMEOUT_MS || 15000),
-    retries: Number(process.env.TELEGRAM_RETRIES || 3),
-    // Grupo por defecto cuando un pais aun no tiene chat propio.
-    fallbackChatId: process.env.TELEGRAM_FALLBACK_CHAT_ID || '',
-  },
-
   users: parseUsers(),
 
   // Codigo de invitacion para crear cuenta desde la pagina publica. Sin el,
@@ -77,9 +67,13 @@ const config = {
 
   // Zona horaria usada para la fecha por defecto y los informes.
   timezone: process.env.TIMEZONE || 'America/Bogota',
+
+  // Moneda en la que se lleva todo. El peso colombiano se opera sin centavos,
+  // asi que por defecto no se muestran decimales.
+  currency: (process.env.CURRENCY || 'COP').toUpperCase(),
+  currencyDecimals: Number(process.env.CURRENCY_DECIMALS ?? 0),
 };
 
-config.telegramEnabled = Boolean(config.telegram.token);
 config.usesPostgres = Boolean(config.databaseUrl);
 
 /**
@@ -107,8 +101,8 @@ function warnings() {
       code: 'SIN_BASE',
       level: 'bad',
       text: 'No hay base de datos conectada: las operaciones se guardan en memoria y '
-        + 'se borran solas. Sirve para revisar la app, todavia no para llevar la '
-        + 'contabilidad. Conecta Postgres (POSTGRES_URL) cuando puedas.',
+        + 'se borran solas. Sirve para probar, todavia no para llevar tus cuentas. '
+        + 'Conecta Postgres (POSTGRES_URL) cuando puedas.',
     });
   }
   if (!config.signupCode && !config.authEnabled) {
@@ -117,14 +111,6 @@ function warnings() {
       level: 'warn',
       text: 'Cualquiera que llegue a la direccion puede crear la primera cuenta. '
         + 'Define SIGNUP_CODE para que haga falta un codigo de invitacion.',
-    });
-  }
-  if (!config.telegramEnabled) {
-    list.push({
-      code: 'SIN_TELEGRAM',
-      level: 'warn',
-      text: 'Telegram no esta configurado: las operaciones se guardan pero no se '
-        + 'envian al grupo. Falta TELEGRAM_BOT_TOKEN.',
     });
   }
   return list;
